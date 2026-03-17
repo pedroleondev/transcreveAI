@@ -1,5 +1,5 @@
 import os
-from flask import Flask, request, jsonify, send_from_directory, render_template_string
+from flask import Flask, request, jsonify, send_from_directory
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,73 +10,87 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 API_KEY = os.getenv('OPENAI_API_KEY', '')
 
-HTML = '''
-<!DOCTYPE html>
+HTML = '''<!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
     <title>TranscreveAI</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial; margin: 0; background: #f0f0f0; }
-        .container { display: flex; min-height: 100vh; }
-        .sidebar { width: 300px; background: #2c3e50; color: white; padding: 20px; }
-        .sidebar h2 { margin-top: 0; }
-        .sidebar a { color: white; text-decoration: none; display: block; padding: 10px; border-radius: 5px; margin-bottom: 5px; }
-        .sidebar a:hover { background: #34495e; }
-        .sidebar a.active { background: #3498db; }
-        .main { flex: 1; padding: 30px; }
-        .box { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
-        h1 { color: #2c3e50; }
-        input[type="file"] { margin: 10px 0; }
-        button { padding: 12px 24px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        button:disabled { background: #ccc; }
-        button:hover:not(:disabled) { background: #219a52; }
-        #msg { margin: 15px 0; padding: 10px; text-align: center; border-radius: 5px; }
-        .success { background: #d4edda; color: #155724; }
-        .error { background: #f8d7da; color: #721c24; }
-        textarea { width: 100%; height: 500px; padding: 15px; font-size: 14px; border: 1px solid #ddd; border-radius: 5px; font-family: monospace; }
-        .btn-salvar { background: #3498db; margin-left: 10px; }
-        .btn-salvar:hover { background: #2980b9; }
-        .file-list { list-style: none; padding: 0; }
-        .file-list li { padding: 10px; margin: 5px 0; background: #34495e; border-radius: 5px; cursor: pointer; }
-        .file-list li:hover { background: #3d566e; }
-        .file-list li.ativa { background: #3498db; }
+        body { font-family: Arial, sans-serif; margin: 0; background: #f5f5f5; }
+        .header { background: #2c3e50; color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { margin: 0; font-size: 24px; }
+        .container { display: flex; height: calc(100vh - 60px); }
+        .sidebar { width: 280px; background: white; border-right: 1px solid #ddd; overflow-y: auto; padding: 15px; }
+        .sidebar h3 { margin-top: 0; color: #333; }
+        .file-item { padding: 10px; margin: 5px 0; background: #f8f9fa; border-radius: 5px; cursor: pointer; border: 1px solid #ddd; }
+        .file-item:hover { background: #e9ecef; }
+        .file-item.ativa { background: #3498db; color: white; border-color: #2980b9; }
+        .main { flex: 1; padding: 20px; overflow-y: auto; }
+        .box { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .box h2 { margin-top: 0; color: #2c3e50; }
+        input[type="file"] { margin: 10px 0; display: block; }
+        button { padding: 10px 20px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; margin-right: 10px; }
+        button:hover { background: #219a52; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        button.azul { background: #3498db; }
+        button.azul:hover { background: #2980b9; }
+        button.vermelho { background: #e74c3c; }
+        button.vermelho:hover { background: #c0392b; }
+        #msg { margin: 15px 0; padding: 10px; text-align: center; border-radius: 5px; display: none; }
+        .success { background: #d4edda; color: #155724; display: block; }
+        .error { background: #f8d7da; color: #721c24; display: block; }
+        .text-container { border: 1px solid #ddd; border-radius: 5px; overflow: hidden; }
+        textarea { width: 100%; height: 400px; padding: 15px; font-size: 14px; border: none; resize: vertical; font-family: Arial, sans-serif; line-height: 1.6; }
+        .toolbar { padding: 10px; background: #f8f9fa; border-bottom: 1px solid #ddd; display: flex; gap: 10px; }
+        .toolbar span { color: #666; font-size: 12px; }
     </style>
 </head>
 <body>
+    <div class="header">
+        <h1>TranscreveAI</h1>
+    </div>
     <div class="container">
         <div class="sidebar">
-            <h2>Arquivos</h2>
-            <ul class="file-list" id="fileList"></ul>
+            <h3>Arquivos Transcritos</h3>
+            <div id="fileList"></div>
         </div>
         <div class="main">
-            <h1>TranscreveAI</h1>
-            <div class="box" id="uploadBox">
-                <h3>1. Enviar arquivo</h3>
+            <div class="box" id="uploadSection">
+                <h2>Enviar Arquivo</h2>
                 <input type="file" id="arquivo" accept="audio/*,video/*">
-                <button onclick="enviar()">Enviar</button>
-                <button id="btnTranscrever" onclick="transcrever()" disabled>Transcrever</button>
+                <button onclick="enviar()">Enviar Arquivo</button>
+                <button id="btnTranscrever" onclick="transcrever()" disabled>Transcrever em PT-BR</button>
                 <div id="msg"></div>
             </div>
-            <div class="box" id="editorBox" style="display:none;">
-                <h3>Editar Transcrição</h3>
-                <button class="btn-salvar" onclick="salvar()">Salvar</button>
-                <button class="btn-salvar" onclick="deletar()" style="background:#e74c3c;">Excluir</button>
-                <textarea id="editor"></textarea>
+            <div class="box" id="editorSection" style="display: none;">
+                <h2>Visualizar/Editar</h2>
+                <div class="toolbar">
+                    <button class="azul" onclick="copiarTexto()">Copiar Texto</button>
+                    <button class="vermelho" onclick="deletarArquivo()">Excluir</button>
+                    <span id="fileName"></span>
+                </div>
+                <div class="text-container">
+                    <textarea id="editor"></textarea>
+                </div>
+                <button onclick="salvarTexto()" style="margin-top: 10px;">Salvar Alterações</button>
             </div>
         </div>
     </div>
     <script>
-        let arquivoEnviado = null;
         let arquivoAtual = null;
 
         async function carregarLista() {
             const resp = await fetch('/arquivos');
             const data = await resp.json();
-            document.getElementById('fileList').innerHTML = data.arquivos.map(a => 
-                `<li onclick="abrir('${a}')" class="${arquivoAtual === a ? 'ativa' : ''}">${a}</li>`
-            ).join('') || '<li>Nenhum arquivo</li>';
+            const div = document.getElementById('fileList');
+            if (data.arquivos.length === 0) {
+                div.innerHTML = '<p style="color:#999">Nenhum arquivo</p>';
+            } else {
+                div.innerHTML = data.arquivos.map(a => 
+                    `<div class="file-item ${arquivoAtual === a ? 'ativa' : ''}" onclick="abrirArquivo('${a}')">${a}</div>`
+                ).join('');
+            }
         }
 
         async function enviar() {
@@ -113,7 +127,7 @@ HTML = '''
             const data = await resp.json();
             
             if (data.ok) {
-                mostra('Concluído!', 'success');
+                mostra('Transcrição concluída!', 'success');
                 arquivoEnviado = null;
                 document.getElementById('btnTranscrever').disabled = true;
                 document.getElementById('arquivo').value = '';
@@ -124,25 +138,20 @@ HTML = '''
             }
         }
 
-        function mostra(texto, tipo) {
-            const el = document.getElementById('msg');
-            el.textContent = texto;
-            el.className = tipo;
-        }
-
-        async function abrir(nome) {
+        async function abrirArquivo(nome) {
             arquivoAtual = nome;
             carregarLista();
             
             const resp = await fetch('/ler/' + nome);
             const data = await resp.json();
             
-            document.getElementById('uploadBox').style.display = 'none';
-            document.getElementById('editorBox').style.display = 'block';
+            document.getElementById('uploadSection').style.display = 'none';
+            document.getElementById('editorSection').style.display = 'block';
+            document.getElementById('fileName').textContent = nome;
             document.getElementById('editor').value = data.texto;
         }
 
-        async function salvar() {
+        async function salvarTexto() {
             if (!arquivoAtual) return;
             
             const texto = document.getElementById('editor').value;
@@ -152,12 +161,12 @@ HTML = '''
                 body: JSON.stringify({nome: arquivoAtual, texto: texto})
             });
             const data = await resp.json();
-            mostra(data.ok ? 'Salvo!' : 'Erro', data.ok ? 'success' : 'error');
+            mostra(data.ok ? 'Salvo com sucesso!' : 'Erro ao salvar', data.ok ? 'success' : 'error');
         }
 
-        async function deletar() {
+        async function deletarArquivo() {
             if (!arquivoAtual) return;
-            if (!confirm('Excluir arquivo?')) return;
+            if (!confirm('Excluir arquivo "' + arquivoAtual + '"?')) return;
             
             const resp = await fetch('/deletar', {
                 method: 'POST',
@@ -167,17 +176,30 @@ HTML = '''
             const data = await resp.json();
             if (data.ok) {
                 arquivoAtual = null;
-                document.getElementById('editorBox').style.display = 'none';
-                document.getElementById('uploadBox').style.display = 'block';
+                document.getElementById('editorSection').style.display = 'none';
+                document.getElementById('uploadSection').style.display = 'block';
                 carregarLista();
             }
         }
 
+        function copiarTexto() {
+            const textarea = document.getElementById('editor');
+            textarea.select();
+            document.execCommand('copy');
+            mostra('Texto copiado!', 'success');
+        }
+
+        function mostra(texto, tipo) {
+            const el = document.getElementById('msg');
+            el.textContent = texto;
+            el.className = tipo;
+        }
+
+        let arquivoEnviado = null;
         carregarLista();
     </script>
 </body>
-</html>
-'''
+</html>'''
 
 @app.route('/')
 def index():
@@ -270,10 +292,6 @@ def deletar():
         return jsonify({'ok': True})
     except Exception as e:
         return jsonify({'ok': False, 'erro': str(e)})
-
-@app.route('/visualizar/<nome>')
-def visualizar(nome):
-    return send_from_directory(UPLOAD_FOLDER, nome, mimetype='text/plain')
 
 if __name__ == '__main__':
     print('Servidor: http://localhost:5000')
